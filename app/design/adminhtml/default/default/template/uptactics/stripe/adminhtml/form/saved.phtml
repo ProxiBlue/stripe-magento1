@@ -1,0 +1,55 @@
+<?php
+/**
+ * Admin VT saved-card picker.
+ *
+ * Rendered inside sales_order_create_form for the Virtual Terminal.
+ * save-card checkbox is always suppressed: showSaveCardOption()/alwaysSaveCard()
+ * both return false in Uptactics_Stripe_Block_Adminhtml_Form_Saved [task 005].
+ *
+ * [06f54849] AdminOrder JS must remain initialised — this template does NOT touch
+ *             the AdminOrder global; the VT form template owns that init.
+ * [fd99254b] getCustomerCards() here calls getCustomerCardsWebsiteAgnostic()
+ *             so website-0 admin context still finds website-1 customers.
+ */
+$cards = $this->getCustomerCards();
+?>
+<?php if (!empty($cards)): ?>
+<li class="uptactics-stripe-admin-saved-cards">
+  <label><?php echo $this->__('Saved Cards') ?></label>
+  <ul class="saved-cards" id="saved-cards">
+    <?php foreach ($cards as $card): ?>
+      <li>
+        <input type="radio"
+               name="payment[cc_saved]"
+               value="<?php echo $this->htmlEscape($card->id . ':' . $card->brand . ':' . $card->last4) ?>"
+               id="<?php echo $this->htmlEscape($card->id) ?>"
+               class="select"
+               onclick="stripe.useCard()">
+        <label for="<?php echo $this->htmlEscape($card->id) ?>">
+          <span class="type <?php echo $this->htmlEscape($card->brand) ?>">
+            <?php echo (empty($card->brand) ? $this->__('Card') : $this->cardType($card->brand)) ?>
+          </span>
+          <span class="last4 stripe-payments-fade">
+            <?php echo $this->__('ending in') ?> <?php echo $this->htmlEscape($card->last4) ?>
+          </span>
+          <span class="exp stripe-payments-fade">
+            <?php echo $this->__('expires') ?>
+            <?php echo str_pad($card->exp_month, 2, '0', STR_PAD_LEFT) ?>/<?php echo $this->htmlEscape($card->exp_year) ?>
+          </span>
+        </label>
+      </li>
+    <?php endforeach; ?>
+    <li>
+      <input type="radio"
+             name="payment[cc_saved]"
+             value="new_card"
+             class="select"
+             id="admin_new_card"
+             onclick="stripe.useCard()">
+      <label for="admin_new_card">
+        <span class="type"><?php echo $this->__('Use a new card') ?></span>
+      </label>
+    </li>
+  </ul>
+</li>
+<?php endif; ?>

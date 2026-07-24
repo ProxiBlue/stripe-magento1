@@ -57,12 +57,12 @@ class Stripe_Payments_Model_Method_Sepa extends Stripe_Payments_Model_Method_Api
                     ->setStatus(Mage_Sales_Model_Order::STATE_PROCESSING)
                     ->save();
             }
-            catch (\Stripe\Error\Card $e)
+            catch (\Stripe\Exception\CardException $e)
             {
                 $this->log($e->getMessage());
                 Mage::throwException($this->t($e->getMessage()));
             }
-            catch (\Stripe\Error $e)
+            catch (\Stripe\Exception\ApiErrorException $e)
             {
                 $this->log($e->getMessage());
                 Mage::throwException($this->t($e->getMessage()));

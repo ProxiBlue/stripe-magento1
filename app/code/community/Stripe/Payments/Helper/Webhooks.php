@@ -255,14 +255,14 @@ class Stripe_Payments_Helper_Webhooks extends Mage_Payment_Helper_Data
             }
 
         }
-        catch (\Stripe\Error\Card $e)
+        catch (\Stripe\Exception\CardException $e)
         {
             $comment = "Order could not be charged because of a card error: " . $e->getMessage();
             $order->addStatusHistoryComment($comment);
             $order->save();
             throw $e;
         }
-        catch (\Stripe\Error $e)
+        catch (\Stripe\Exception\ApiErrorException $e)
         {
             Mage::logException($e);
             $comment = "Order could not be charged because of a Stripe error, more details in exception.log.";

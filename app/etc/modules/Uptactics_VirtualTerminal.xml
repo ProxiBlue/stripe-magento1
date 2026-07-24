@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<config>
+    <modules>
+        <Uptactics_VirtualTerminal>
+            <active>true</active>
+            <codePool>local</codePool>
+            <depends>
+                <Magemaven_OrderComment/>
+            </depends>
+        </Uptactics_VirtualTerminal>
+    </modules>
+</config>

@@ -98,7 +98,7 @@ class Stripe_Payments_Model_Method_Ach extends Mage_Payment_Model_Method_Abstrac
 
                 $customer->save();
             }
-            catch (\Stripe\Error $e)
+            catch (\Stripe\Exception\ApiErrorException $e)
             {
                 $this->log($e->getMessage());
                 Mage::throwException($this->t($e->getMessage()));

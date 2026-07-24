@@ -43,20 +43,37 @@ class Stripe_Payments_Model_PaymentIntent
                 $this->paymentIntent = $this->paymentIntentsCache[$paymentIntentId];
             else
             {
-                $this->paymentIntent = \Stripe\PaymentIntent::retrieve($paymentIntentId);
+                $this->paymentIntent = $this->retrievePaymentIntent($paymentIntentId);
                 $this->updateCache($quoteId);
             }
         }
         else
             return null;
 
-        if ($this->isInvalid($quote) || $this->hasPaymentActionChanged())
+        if ($this->isModeMismatch() || $this->isInvalid($quote) || $this->hasPaymentActionChanged())
         {
             $this->destroy($quoteId, true);
             return null;
         }
 
         return $this->paymentIntent;
+    }
+
+    protected function retrievePaymentIntent($paymentIntentId)
+    {
+        return \Stripe\PaymentIntent::retrieve($paymentIntentId);
+    }
+
+    protected function isModeMismatch()
+    {
+        if (empty($this->paymentIntent))
+            return false;
+
+        $paramsWantAutomatic = isset($this->params['automatic_payment_methods']);
+        $piIsAutomatic = !empty($this->paymentIntent->automatic_payment_methods)
+            || empty($this->paymentIntent->payment_method_types);
+
+        return $paramsWantAutomatic && !$piIsAutomatic;
     }
 
     public function loadFromPayment($payment)
@@ -173,8 +190,8 @@ class Stripe_Payments_Model_PaymentIntent
         $this->params['amount'] = round($amount * $cents);
         $this->params['currency'] = strtolower($currency);
         $this->params['capture_method'] = $this->getCaptureMethod();
-        $this->params["payment_method_types"] = ["card"]; // For now
-        $this->params['confirmation_method'] = 'manual';
+        $this->params['automatic_payment_methods'] = ['enabled' => true, 'allow_redirects' => 'never'];
+        unset($this->params['confirmation_method']);
 
         $statementDescriptor = Mage::getStoreConfig('payment/stripe_payments/statement_descriptor');
         if (!empty($statementDescriptor))
@@ -204,6 +221,18 @@ class Stripe_Payments_Model_PaymentIntent
     // Checks if the payment methods in the parameter are the same with the payment methods on $this->paymentMethods
     protected function samePaymentMethods($methods)
     {
+        $paramsWantAutomatic = isset($this->params['automatic_payment_methods']);
+        $piIsAutomatic = !empty($this->paymentIntent->automatic_payment_methods)
+            || empty($this->paymentIntent->payment_method_types);
+
+        // Both sides in automatic mode: no static list to compare, treat as same.
+        if ($paramsWantAutomatic && $piIsAutomatic)
+            return true;
+
+        // Mode mismatch: params want automatic but PI has a legacy explicit method list.
+        if ($paramsWantAutomatic && !$piIsAutomatic)
+            return false;
+
         $currentMethods = $this->paymentIntent->payment_method_types;
         $set1 = array_diff($methods, $currentMethods);
         $set2 = array_diff($currentMethods, $methods);
@@ -363,7 +392,8 @@ class Stripe_Payments_Model_PaymentIntent
     {
         $isAmountDifferent = ($this->paymentIntent->amount != $this->params['amount']);
         $isCurrencyDifferent = ($this->paymentIntent->currency != $this->params['currency']);
-        $isPaymentMethodDifferent = !$this->samePaymentMethods($this->params['payment_method_types']);
+        $methods = isset($this->params['payment_method_types']) ? $this->params['payment_method_types'] : null;
+        $isPaymentMethodDifferent = !$this->samePaymentMethods($methods);
         $isAddressDifferent = $this->isAddressDifferentFrom($quote);
 
         return ($isAmountDifferent || $isCurrencyDifferent || $isPaymentMethodDifferent || $isAddressDifferent);
@@ -552,7 +582,28 @@ class Stripe_Payments_Model_PaymentIntent
         if (!$this->isSuccessfulStatus())
         {
             $save = ($this->helper->isMultiShipping() || $payment->getAdditionalInformation("save_card"));
-            $this->setPaymentMethod($payment->getAdditionalInformation("token"), $save, false);
+            $paymentMethodId = $payment->getAdditionalInformation("token");
+
+            Mage::log("STRIPE DEBUG confirmAndAssociateWithOrder: paymentMethodId=" . var_export($paymentMethodId, true), null, 'stripe_debug.log', true);
+            Mage::log("STRIPE DEBUG confirmAndAssociateWithOrder: PI id=" . $this->paymentIntent->id . " status=" . $this->paymentIntent->status, null, 'stripe_debug.log', true);
+            Mage::log("STRIPE DEBUG confirmAndAssociateWithOrder: PI payment_method=" . var_export($this->paymentIntent->payment_method, true), null, 'stripe_debug.log', true);
+            Mage::log("STRIPE DEBUG confirmAndAssociateWithOrder: all additional_info=" . var_export($payment->getAdditionalInformation(), true), null, 'stripe_debug.log', true);
+
+            $isConfirmationToken = is_string($paymentMethodId) && strpos($paymentMethodId, 'ctoken_') === 0;
+
+            if (!$isConfirmationToken)
+            {
+                // Legacy pm_xxx path: attach the payment method to the PI server-side
+                // and apply save-card gating. ConfirmationTokens are one-shot and
+                // already carry their payment method internally, so we skip this for them.
+                $this->setPaymentMethod($paymentMethodId, $save, false);
+                Mage::log("STRIPE DEBUG after setPaymentMethod: PI payment_method=" . var_export($this->paymentIntent->payment_method, true), null, 'stripe_debug.log', true);
+            }
+            else
+            {
+                Mage::log("STRIPE DEBUG confirmAndAssociateWithOrder: ctoken_ detected, skipping setPaymentMethod (one-shot token, no save-card)", null, 'stripe_debug.log', true);
+            }
+
             $params = $this->helper->getStripeParamsFrom($order);
             $this->paymentIntent->description = $params['description'];
             $this->paymentIntent->metadata = $params['metadata'];
@@ -562,16 +613,29 @@ class Stripe_Payments_Model_PaymentIntent
 
             $this->updatePaymentIntent($quote);
 
+            Mage::log("STRIPE DEBUG after updatePaymentIntent: PI payment_method=" . var_export($this->paymentIntent->payment_method, true), null, 'stripe_debug.log', true);
+
             try
             {
                 $confirmParams = [];
                 if ($this->helper->isAdmin() && Mage::getStoreConfig('payment/stripe_payments/moto_exemptions'))
                     $confirmParams = ["payment_method_options" => ["card" => ["moto" => "true"]]];
 
+                if (!empty($paymentMethodId))
+                {
+                    if ($isConfirmationToken)
+                        $confirmParams["confirmation_token"] = $paymentMethodId;
+                    else
+                        $confirmParams["payment_method"] = $paymentMethodId;
+                }
+
+                Mage::log("STRIPE DEBUG confirm params=" . var_export($confirmParams, true), null, 'stripe_debug.log', true);
+
                 $this->paymentIntent->confirm($confirmParams);
             }
             catch (Exception $e)
             {
+                Mage::log("STRIPE DEBUG confirm exception: " . $e->getMessage(), null, 'stripe_debug.log', true);
                 $this->helper->maskException($e);
             }
 
@@ -604,16 +668,27 @@ class Stripe_Payments_Model_PaymentIntent
         $payment->setIsTransactionClosed(0);
         $payment->setIsFraudDetected(false);
 
-        $charge = $paymentIntent->charges->data[0];
+        // Stripe API removed `charges` array from PaymentIntent responses; use `latest_charge`
+        // and fetch the Charge separately. Fall back to legacy shape for older API versions.
+        $charge = null;
+        if (!empty($paymentIntent->latest_charge)) {
+            try {
+                $charge = \Stripe\Charge::retrieve($paymentIntent->latest_charge);
+            } catch (Exception $e) {
+                Mage::log("STRIPE DEBUG failed to retrieve latest_charge " . $paymentIntent->latest_charge . ": " . $e->getMessage(), null, 'stripe_debug.log', true);
+            }
+        } elseif (isset($paymentIntent->charges) && isset($paymentIntent->charges->data[0])) {
+            $charge = $paymentIntent->charges->data[0];
+        }
 
-        if ($this->helper->isStripeRadarEnabled() &&
+        if ($charge && $this->helper->isStripeRadarEnabled() &&
             isset($charge->outcome->type) &&
             $charge->outcome->type == 'manual_review')
         {
             $payment->setAdditionalInformation("stripe_outcome_type", $charge->outcome->type);
         }
 
-        if (!$charge->captured && Mage::getStoreConfig('payment/stripe_payments/automatic_invoicing'))
+        if ($charge && !$charge->captured && Mage::getStoreConfig('payment/stripe_payments/automatic_invoicing'))
         {
             $payment->setIsTransactionPending(true);
             $invoice = $order->prepareInvoice();
@@ -656,6 +731,71 @@ class Stripe_Payments_Model_PaymentIntent
         $this->updatePaymentIntent($quote);
     }
 
+    protected function retrievePaymentMethodById($paymentMethodId)
+    {
+        return \Stripe\PaymentMethod::retrieve($paymentMethodId);
+    }
+
+    protected function logGatingDecision($message)
+    {
+        Mage::log($message, null, 'stripe_debug.log', true);
+    }
+
+    /**
+     * Seam: logs a Stripe SDK exception at CRIT level to stripe_error.log.
+     * Overridden in test stubs to capture without needing to mock the final Mage class.
+     * [362fdfd0] forceLog=true prevents a disabled system-log toggle from swallowing the entry.
+     */
+    protected function logStripeError(\Throwable $e): void
+    {
+        Mage::log(
+            get_class($e) . ': ' . $e->getMessage(),
+            Zend_Log::CRIT,
+            'stripe_error.log',
+            true
+        );
+    }
+
+    protected function isSavablePaymentMethodType($paymentMethodId)
+    {
+        try {
+            $pm = $this->retrievePaymentMethodById($paymentMethodId);
+        } catch (\Stripe\Exception\ApiErrorException $e) {
+            // Two-tier: log raw details at CRIT so forceLog prevents suppression [362fdfd0, f34050be].
+            $this->logStripeError($e);
+            $this->logGatingDecision(
+                'STRIPE save_payment_method: skipped — retrieve failed: ' . $e->getMessage() . ' pm=' . $paymentMethodId
+            );
+
+            return false;
+        }
+
+        if (!$pm || $pm->type !== 'card') {
+            $this->logGatingDecision(
+                'STRIPE save_payment_method: skipped — type=' . ($pm ? $pm->type : 'unknown') . ' pm=' . $paymentMethodId
+            );
+
+            return false;
+        }
+
+        if (!empty($pm->card) && !empty($pm->card->wallet)) {
+            $walletType = is_object($pm->card->wallet)
+                ? ($pm->card->wallet->type ?? 'unknown')
+                : 'unknown';
+            $this->logGatingDecision(
+                'STRIPE save_payment_method: skipped — card wallet type=' . $walletType . ' pm=' . $paymentMethodId
+            );
+
+            return false;
+        }
+
+        $this->logGatingDecision(
+            'STRIPE save_payment_method: saved — plain card pm=' . $paymentMethodId
+        );
+
+        return true;
+    }
+
     public function setPaymentMethod($paymentMethodId, $save = false, $update = true)
     {
         $newPaymentMethod = null;
@@ -682,33 +822,42 @@ class Stripe_Payments_Model_PaymentIntent
             $newPaymentMethod = $paymentMethodId;
         }
 
-        if (!$save && isset($this->paymentIntent->save_payment_method) && $this->paymentIntent->save_payment_method)
+        if (!$save)
         {
-            $this->paymentIntent->save_payment_method = false;
-            $changed = true;
+            $this->logGatingDecision(
+                'STRIPE save_payment_method: skipped — admin save flag off pm=' . $paymentMethodId
+            );
+
+            if (isset($this->paymentIntent->save_payment_method) && $this->paymentIntent->save_payment_method)
+            {
+                $this->paymentIntent->save_payment_method = false;
+                $changed = true;
+            }
         }
 
         if ($save && (!isset($this->paymentIntent->save_payment_method) || !$this->paymentIntent->save_payment_method))
         {
-            // Make sure that the card is not already saved
-            $card = $this->helper->findCardByPaymentMethodId($paymentMethodId);
-            if (!$card)
+            if ($this->isSavablePaymentMethodType($paymentMethodId))
             {
-                $this->paymentIntent->save_payment_method = true;
-                $changed = true;
+                // Make sure that the card is not already saved
+                $card = $this->helper->findCardByPaymentMethodId($paymentMethodId);
+                if (!$card)
+                {
+                    $this->paymentIntent->save_payment_method = true;
+                    $changed = true;
+                }
+                else if ($paymentMethodId != $card->id && strpos($card->id, "pm_") === 0)
+                {
+                    // If the card exists as a payment method, and has a different ID, use the saved card instead
+                    $newPaymentMethod = $card->id;
+                }
+                else if ($paymentMethodId != $card->id)
+                {
+                    // If it exists as not a Payment Method, add it as a duplicate saved card again
+                    $this->paymentIntent->save_payment_method = true;
+                    $changed = true;
+                }
             }
-            else if ($paymentMethodId != $card->id && strpos($card->id, "pm_") === 0)
-            {
-                // If the card exists as a payment method, and has a different ID, use the saved card instead
-                $newPaymentMethod = $card->id;
-            }
-            else if ($paymentMethodId != $card->id)
-            {
-                // If it exists as not a Payment Method, add it as a duplicate saved card again
-                $this->paymentIntent->save_payment_method = true;
-                $changed = true;
-            }
-
         }
 
         if ($newPaymentMethod && (!isset($this->paymentIntent->payment_method) || $this->paymentIntent->payment_method != $newPaymentMethod))

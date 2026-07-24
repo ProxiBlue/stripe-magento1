@@ -104,9 +104,9 @@
               <show_in_store>1</show_in_store>
             </stripe_webhooks_configuration>
             <apple_pay_checkout translate="label">
-              <label>Apple Pay</label>
+              <label>Wallets / Express Checkout</label>
               <comment>
-                <![CDATA[Enable Apple Pay, Google Pay and Microsoft Pay on the checkout page.]]>
+                <![CDATA[Enable Wallets / Express Checkout. Renders a single Express Checkout Element that supports Apple Pay, Google Pay, Link, and card — all in one toggle.]]>
               </comment>
               <frontend_type>select</frontend_type>
               <source_model>stripe_payments/source_enabled</source_model>
@@ -116,9 +116,9 @@
               <show_in_store>1</show_in_store>
             </apple_pay_checkout>
             <apple_pay_location translate="label">
-              <label>Apple Pay Button Location</label>
+              <label>Wallets Button Location</label>
               <comment>
-                <![CDATA[Where should we display the Apple Pay button?]]>
+                <![CDATA[Where should we display the Wallets / Express Checkout button?]]>
               </comment>
               <frontend_type>select</frontend_type>
               <source_model>stripe_payments/source_applePayLocation</source_model>
@@ -299,7 +299,7 @@
           <show_in_default>1</show_in_default>
           <show_in_website>1</show_in_website>
           <show_in_store>1</show_in_store>
-          <comment>Allow your customers to checkout with Apple Pay, Google Pay and Microsoft Pay directly from the product page or the shopping cart page.</comment>
+          <comment>Allow your customers to checkout with Apple Pay, Google Pay, Link, and Microsoft Pay directly from the product page or the shopping cart page.</comment>
           <fields>
             <cart_button translate="label">
               <label>Cart Express Checkout</label>
@@ -354,6 +354,16 @@
               <show_in_website>1</show_in_website>
               <show_in_store>1</show_in_store>
             </button_height>
+            <wallet_skip_review translate="label comment">
+              <label>Skip Order Review on Wallet Checkout</label>
+              <frontend_type>select</frontend_type>
+              <source_model>adminhtml/system_config_source_yesno</source_model>
+              <sort_order>7</sort_order>
+              <show_in_default>1</show_in_default>
+              <show_in_website>1</show_in_website>
+              <show_in_store>1</show_in_store>
+              <comment>When Yes: clicking Pay in the Apple Pay / Google Pay / Link sheet places the order immediately and takes payment (no review step). When No: customer is pushed to the Order Review step and clicks Place Order to confirm. Default No.</comment>
+            </wallet_skip_review>
           </fields>
         </stripe_payments_express>
         <!-- Bancontact -->

@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<config>
+    <acl>
+        <resources>
+            <admin>
+                <children>
+                    <sales>
+                        <children>
+                            <payments translate="title" module="uptactics_virtualterminal">
+                                <title>Take Payment (Virtual Terminal)</title>
+                                <children>
+                                    <take_payment translate="title" module="uptactics_virtualterminal">
+                                        <title>Take Payment</title>
+                                    </take_payment>
+                                </children>
+                            </payments>
+                        </children>
+                    </sales>
+                </children>
+            </admin>
+        </resources>
+    </acl>
+    <menu>
+        <payments translate="title" module="uptactics_virtualterminal">
+            <title>Payments</title>
+            <sort_order>25</sort_order>
+            <children>
+                <take_payment translate="title" module="uptactics_virtualterminal">
+                    <title>Take Payment</title>
+                    <action>adminhtml/payments/index</action>
+                    <sort_order>10</sort_order>
+                </take_payment>
+            </children>
+        </payments>
+    </menu>
+</config>

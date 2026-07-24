@@ -130,12 +130,12 @@ class Stripe_Payments_Model_Method_Api_Sources extends Mage_Payment_Model_Method
                 $session->setClientSecret($source->client_secret);
                 $session->setOrderId($order->getId());
             }
-            catch (\Stripe\Error\Card $e)
+            catch (\Stripe\Exception\CardException $e)
             {
                 $this->log($e->getMessage());
                 Mage::throwException($this->t($e->getMessage()));
             }
-            catch (\Stripe\Error $e)
+            catch (\Stripe\Exception\ApiErrorException $e)
             {
                 $this->log($e->getMessage());
                 Mage::throwException($this->t($e->getMessage()));

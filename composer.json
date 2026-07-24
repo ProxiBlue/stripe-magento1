@@ -1,0 +1,29 @@
+{
+    "name": "proxiblue/stripe-magento1",
+    "description": "Fork of stripe-archive/stripe-magento1 1.1.9 patched for modern Stripe API + on-session saved cards + admin virtual terminal. Best-effort support; scoped to bridge to M2 sunset.",
+    "type": "magento-module",
+    "license": "proprietary",
+    "authors": [
+        {
+            "name": "Lucas van Staden",
+            "email": "sales@proxiblue.com.au",
+            "homepage": "https://proxiblue.com.au"
+        },
+        {
+            "name": "Stripe (upstream 1.1.9)",
+            "homepage": "https://github.com/stripe-archive/stripe-magento1-releases"
+        }
+    ],
+    "require": {
+        "php": ">=7.4",
+        "magento-hackathon/magento-composer-installer": "*",
+        "stripe/stripe-php": ">=7.0"
+    },
+    "extra": {
+        "map": [
+            ["app", "app"],
+            ["shell", "shell"],
+            ["dev", "dev"]
+        ]
+    }
+}

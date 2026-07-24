@@ -65,11 +65,11 @@ class Stripe_Payments_SavedcardsController extends Mage_Core_Controller_Front_Ac
             if ($card)
                 Mage::getSingleton('core/session')->addSuccess($helper->__("Card **** %s was added successfully.", $card->last4));
         }
-        catch (\Stripe\Error\Card $e)
+        catch (\Stripe\Exception\CardException $e)
         {
             Mage::getSingleton('core/session')->addError($e->getMessage());
         }
-        catch (\Stripe\Error $e)
+        catch (\Stripe\Exception\ApiErrorException $e)
         {
             Mage::getSingleton('core/session')->addError($e->getMessage());
         }
@@ -82,13 +82,24 @@ class Stripe_Payments_SavedcardsController extends Mage_Core_Controller_Front_Ac
 
     public function deletecardAction()
     {
+        if (!$this->getRequest()->isPost() || !$this->_validateFormKey()) {
+            Mage::getSingleton('core/session')->addError(
+                Mage::helper('stripe_payments')->__('Invalid request.')
+            );
+            $this->_redirect('customer/savedcards');
+
+            return;
+        }
+
         $cardIdArr[] = $this->getRequest()->getParam('card');
-        if (!empty($cardIdArr))
-        {
+
+        if (!empty($cardIdArr)) {
             $stripe = Mage::getModel('stripe_payments/method');
             $stripe->deleteCards($cardIdArr);
         }
+
         $this->_redirectReferer();
+
         return;
     }
 }

@@ -47,7 +47,7 @@ class Stripe_Payments_Model_Method extends Mage_Payment_Model_Method_Abstract {
     const MODULE_NAME = "Magento1";
     const MODULE_VERSION = "1.1.9";
     const MODULE_URL = "https://stripe.com/docs/plugins/magento";
-    const STRIPE_API = "2019-02-19";
+    const STRIPE_API = "2022-11-15";
     const PARTNER_ID = "pp_partner_Fs6iNUQypCPjXm";
 
     public function __construct()
@@ -122,7 +122,7 @@ class Stripe_Payments_Model_Method extends Mage_Payment_Model_Method_Abstract {
         $billingInfo = $this->helper->getSanitizedBillingInfo($this);
 
         if (empty($billingInfo))
-            throw new \Stripe\Error\Card("You must first enter your billing address.");
+            Mage::throwException("You must first enter your billing address.");
         else
         {
             $card['address_line1'] = $billingInfo['line1'];
@@ -146,6 +146,10 @@ class Stripe_Payments_Model_Method extends Mage_Payment_Model_Method_Abstract {
         $info = $this->getInfoInstance();
         $session = Mage::getSingleton('core/session');
 
+        if ($data instanceof Varien_Object)
+            $debugData = $data->getData();
+        else
+            $debugData = $data;
         // If using a saved card
         if (!empty($data['cc_saved']) && $data['cc_saved'] != 'new_card' && empty($data['cc_stripejs_token']))
         {
@@ -160,7 +164,9 @@ class Stripe_Payments_Model_Method extends Mage_Payment_Model_Method_Abstract {
 
         // Scenarios by OSC modules trying to prematurely save payment details
         if (empty($data['cc_stripejs_token']))
+        {
             return $this;
+        }
 
         $card = explode(':', $data['cc_stripejs_token']);
         $data['cc_stripejs_token'] = $card[0]; // To be used by Stripe Subscriptions
@@ -181,12 +187,12 @@ class Stripe_Payments_Model_Method extends Mage_Payment_Model_Method_Abstract {
                 $card = $this->addCardToCustomer($token);
                 $token = $card->id;
             }
-            catch (\Stripe\Error\Card $e)
+            catch (\Stripe\Exception\CardException $e)
             {
                 $this->resetPaymentData();
                 Mage::throwException($this->t($e->getMessage()));
             }
-            catch (\Stripe\Error $e)
+            catch (\Stripe\Exception\ApiErrorException $e)
             {
                 $this->resetPaymentData();
                 Mage::logException($e);
@@ -457,12 +463,12 @@ class Stripe_Payments_Model_Method extends Mage_Payment_Model_Method_Abstract {
             $payment->setTransactionId($charge->id);
             $payment->setIsTransactionClosed(0);
         }
-        catch (\Stripe\Error\Card $e)
+        catch (\Stripe\Exception\CardException $e)
         {
             $this->log($e->getMessage());
             Mage::throwException($this->t($e->getMessage()));
         }
-        catch (\Stripe\Error $e)
+        catch (\Stripe\Exception\ApiErrorException $e)
         {
             Mage::logException($e);
             Mage::throwException($this->t($e->getMessage()));
@@ -594,8 +600,12 @@ class Stripe_Payments_Model_Method extends Mage_Payment_Model_Method_Abstract {
                     $pi->cancel();
                     return $this;
                 }
-                else
+                else if (!empty($pi->latest_charge))
+                    $charge = \Stripe\Charge::retrieve($pi->latest_charge);
+                else if (!empty($pi->charges->data[0]))
                     $charge = $pi->charges->data[0];
+                else
+                    Mage::throwException('Could not retrieve the charge for this payment.');
             }
             else
             {
@@ -614,10 +624,9 @@ class Stripe_Payments_Model_Method extends Mage_Payment_Model_Method_Abstract {
             // This is true when an authorization has expired, when there was a refund through the Stripe account, or when a partial refund is performed
             if (!$charge->refunded)
             {
-                $charge->refund($params);
+                $refund = \Stripe\Refund::create(array_merge($params, array('charge' => $charge->id)));
 
-                $refundId = $this->helper->getRefundIdFrom($charge);
-                $payment->setAdditionalInformation('last_refund_id', $refundId);
+                $payment->setAdditionalInformation('last_refund_id', $refund->id);
             }
             else if ($payment->getAmountPaid() == 0)
             {
@@ -686,6 +695,42 @@ class Stripe_Payments_Model_Method extends Mage_Payment_Model_Method_Abstract {
         return $this->helper->getStripeCustomer($id);
     }
 
+    /**
+     * Seam for unit testing: retrieve a Stripe PaymentMethod object without hitting the API.
+     */
+    protected function retrieveStripePaymentMethod(string $cardId)
+    {
+        return \Stripe\PaymentMethod::retrieve($cardId);
+    }
+
+    /**
+     * Seam for unit testing: performs the actual Stripe SDK detach/delete call.
+     * Overridden in test stubs to inject exceptions without hitting the SDK.
+     *
+     * pm_ path verifies ownership before detaching (IDOR guard):
+     * the PM must belong to the current session's Stripe customer.
+     */
+    protected function detachPaymentMethod($cardId)
+    {
+        if (strpos($cardId, "pm_") === 0) {
+            $pm = $this->retrieveStripePaymentMethod($cardId);
+
+            if ($pm->customer !== $this->getStripeCustomer()->id) {
+                $this->logStripeError(new \Exception(
+                    "IDOR attempt: pm detach customer mismatch for session customer " . $this->getStripeCustomer()->id
+                ));
+
+                Mage::throwException($this->helper->__('Unauthorised.'));
+            }
+
+            $pm->detach();
+        } else if (strpos($cardId, "card_") === 0) {
+            \Stripe\Customer::deleteSource($this->getStripeCustomer()->id, $cardId);
+        } else {
+            $this->helper->retrieveSource($cardId)->delete();
+        }
+    }
+
     public function deleteCards($cards)
     {
         $customer = $this->getStripeCustomer();
@@ -696,12 +741,13 @@ class Stripe_Payments_Model_Method extends Mage_Payment_Model_Method_Abstract {
             {
                 try
                 {
-                    if (strpos($cardId, "pm_") === 0)
-                        \Stripe\PaymentMethod::retrieve($cardId)->detach();
-                    else if (strpos($cardId, "card_") === 0)
-                        \Stripe\Customer::deleteSource($customer->id, $cardId);
-                    else
-                        $this->helper->retrieveSource($cardId)->delete();
+                    $this->detachPaymentMethod($cardId);
+                }
+                catch (\Stripe\Exception\ApiErrorException $e)
+                {
+                    // Log at CRIT with forceLog so disabled system-log toggle cannot swallow it [362fdfd0].
+                    // deleteCards is a best-effort operation — log and continue rather than aborting the loop.
+                    $this->logStripeError($e);
                 }
                 catch (\Exception $e)
                 {
@@ -753,6 +799,21 @@ class Stripe_Payments_Model_Method extends Mage_Payment_Model_Method_Abstract {
     protected function log($msg)
     {
         Mage::log("Stripe Payments - ".$msg);
+    }
+
+    /**
+     * Seam: logs a Stripe SDK exception at CRIT level to stripe_error.log.
+     * Overridden in test stubs to capture without needing to mock the final Mage class.
+     * [362fdfd0] forceLog=true prevents a disabled system-log toggle from swallowing the entry.
+     */
+    protected function logStripeError(\Throwable $e): void
+    {
+        Mage::log(
+            get_class($e) . ': ' . $e->getMessage(),
+            Zend_Log::CRIT,
+            'stripe_error.log',
+            true
+        );
     }
 
     protected function t($str) {
@@ -838,6 +899,46 @@ class Stripe_Payments_Model_Method extends Mage_Payment_Model_Method_Abstract {
         return $this->isApplePayEnabled();
     }
 
+    protected function getPaymentIntentModel()
+    {
+        return Mage::getSingleton('stripe_payments/paymentIntent');
+    }
+
+    public function getClientSecret()
+    {
+        $pi = $this->getPaymentIntentModel();
+        $secret = $pi->getClientSecret();
+
+        if (empty($secret)) {
+            $quote = $this->getSessionQuote();
+
+            if (empty($quote) || (int) $quote->getItemsCount() === 0 || (float) $quote->getGrandTotal() <= 0)
+                return 'null';
+
+            try {
+                $pi->create($quote);
+            } catch (\Stripe\Exception\ApiErrorException $e) {
+                Mage::log('STRIPE getClientSecret: create failed: ' . $e->getMessage(), null, 'stripe_debug.log', true);
+
+                return 'null';
+            }
+
+            $secret = $pi->getClientSecret();
+        }
+
+        if (empty($secret))
+            return 'null';
+
+        return json_encode($secret);
+    }
+
+    public function isExpressCheckoutEnabled()
+    {
+        // Today: returns true when any wallet toggle is on (only apple_pay_checkout exists).
+        // Future tickets can add per-wallet toggles here without breaking this API.
+        return $this->isApplePayEnabled();
+    }
+
     public function getApplePayParams($encode = true)
     {
         if (!$this->isApplePayEnabled())
@@ -889,13 +990,23 @@ class Stripe_Payments_Model_Method extends Mage_Payment_Model_Method_Abstract {
         {
             $pi = \Stripe\PaymentIntent::retrieve($token);
 
-            if (empty($pi->charges->data[0]))
-                return null;
+            // Newer Stripe API (required by automatic_payment_methods): PI exposes
+            // latest_charge as a string charge id, NOT an embedded charges->data list.
+            if (!empty($pi->latest_charge))
+                return \Stripe\Charge::retrieve($pi->latest_charge);
 
-            return $pi->charges->data[0];
+            // Legacy API fallback: embedded charges list
+            if (!empty($pi->charges->data[0]))
+                return $pi->charges->data[0];
+
+            return null;
         }
 
-        return \Stripe\Charge::retrieve($token);
+        if (strpos($token, 'ch_') === 0)
+            return \Stripe\Charge::retrieve($token);
+
+        // Anything else (ctoken_, pm_) cannot be retrieved as a Charge — bail.
+        return null;
     }
 
     public function isAvailable($quote = null)

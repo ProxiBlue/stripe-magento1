@@ -178,12 +178,12 @@ class Stripe_Payments_Block_Payment_Info extends Mage_Payment_Block_Info
 
             $this->charge = $stripe->retrieveCharge($token);
         }
-        catch (\Stripe\Error\Card $e)
+        catch (\Stripe\Exception\CardException $e)
         {
             $stripe->plog($e->getMessage());
             return null;
         }
-        catch (\Stripe\Error $e)
+        catch (\Stripe\Exception\ApiErrorException $e)
         {
             $stripe->plog($e->getMessage());
             return null;
@@ -264,5 +264,39 @@ class Stripe_Payments_Block_Payment_Info extends Mage_Payment_Block_Info
     public function cardType($code)
     {
         return $this->helper->cardType($code);
+    }
+
+    /**
+     * Wallet display label — Google Pay / Apple Pay / Link / Samsung Pay etc.
+     * Returns null when the charge was a plain card (no wallet).
+     */
+    public function getWalletType()
+    {
+        $card = $this->getCard();
+        if (empty($card))
+            return null;
+
+        // Payment Methods API: charge->payment_method_details->card->wallet->type
+        if (!empty($card->wallet) && !empty($card->wallet->type))
+        {
+            $type = $card->wallet->type;
+            $map = [
+                'apple_pay'   => 'Apple Pay',
+                'google_pay'  => 'Google Pay',
+                'samsung_pay' => 'Samsung Pay',
+                'link'        => 'Link',
+                'amex_express_checkout' => 'Amex Express Checkout',
+                'masterpass'  => 'Masterpass',
+                'visa_checkout' => 'Visa Checkout',
+            ];
+            return isset($map[$type]) ? $map[$type] : ucwords(str_replace('_', ' ', $type));
+        }
+
+        // Link (non-card) charges expose type='link' at the payment_method_details root.
+        $charge = $this->getCharge();
+        if (!empty($charge->payment_method_details->type) && $charge->payment_method_details->type === 'link')
+            return 'Link';
+
+        return null;
     }
 }

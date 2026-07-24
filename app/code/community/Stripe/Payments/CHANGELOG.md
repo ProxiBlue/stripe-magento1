@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0 - 2026-07-24 (ProxiBlue fork)
+
+Bundled release — patches base module for modern Stripe API compatibility and adds two companion modules (`Uptactics_Stripe`, `Uptactics_VirtualTerminal`) needed for the flows this fork exists to support. See [README](../../../../../README.md) for full rationale + per-module change list. Highlights:
+
+- Modern Stripe API: PaymentIntent `latest_charge` + `\Stripe\Refund::create()` replace deprecated `charges` array + `charge->refund()`.
+- Express Checkout Element replaces legacy Payment Request Button (CC + Google Pay + Apple Pay + Link stacked).
+- `listCards()` no longer gates on legacy Sources API `sources` collection — modern pm-only Stripe customers now render saved cards.
+- `Method::detachPaymentMethod` gains PM ownership check — closes a pre-existing IDOR on `SavedcardsController::deletecardAction`.
+- `SavedcardsController::deletecardAction` — `_validateFormKey` + POST-only guard.
+- Two-tier exception catch on Stripe SDK calls (`addSavedCard`, `listCards`, `deleteCards`, PaymentIntent attach). `CardException` surfaced; `ApiErrorException` sanitised; both CRIT-logged to `var/log/stripe_error.log` (`forceLog=true`).
+- Test seams in `Helper/Data` and `Method` for unit-testing without live SDK.
+- Bundled `Uptactics_Stripe` — on-session save via `setup_future_usage='on_session'`, admin off-session helper `setSavedCardAdminOffSession()`, Meetanshi InvisibleCaptcha bypass gated to `checkout_onepage_savePayment` action only.
+- Bundled `Uptactics_VirtualTerminal` — admin card-not-present taker with saved-cards picker on email lookup, `MANUAL_PAYMENT` placeholder guard + CLI (`shell/uptactics-vt-placeholder.php --check|--create`).
+- Tests: 94 Stripe + 14 Uptactics/Stripe PHPUnit + Playwright draft.
+
 ## 1.1.9 - 2021-03-10
 
 - Fixed a WeChat amount formatting issue at the order success page

@@ -14,7 +14,7 @@ $table = $installer->getConnection()
         'primary'   => true
         ), 'ID')
     ->addColumn('customer_id', Varien_Db_Ddl_Table::TYPE_INTEGER, 11, array(
-        'unsigned' => true,
+        'unsigned' => false,
         'nullable'  => false
         ), 'Magento Customer Id')
     ->addColumn('stripe_id', Varien_Db_Ddl_Table::TYPE_VARCHAR, 255, array(

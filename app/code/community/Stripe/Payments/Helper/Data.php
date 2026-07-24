@@ -866,6 +866,21 @@ class Stripe_Payments_Helper_Data extends Mage_Payment_Helper_Data
         Mage::log("Stripe Payments - ".$msg);
     }
 
+    /**
+     * Seam: logs a Stripe SDK exception at CRIT level to stripe_error.log.
+     * Overridden in test stubs to capture without needing to mock the final Mage class.
+     * [362fdfd0] forceLog=true prevents a disabled system-log toggle from swallowing the entry.
+     */
+    protected function logStripeError(\Throwable $e): void
+    {
+        Mage::log(
+            get_class($e) . ': ' . $e->getMessage(),
+            Zend_Log::CRIT,
+            'stripe_error.log',
+            true
+        );
+    }
+
     public function isValidToken($token)
     {
         if (!is_string($token))
@@ -910,6 +925,9 @@ class Stripe_Payments_Helper_Data extends Mage_Payment_Helper_Data
     public function findCard($customer, $last4, $expMonth, $expYear)
     {
         $cards = $this->listCards($customer->id);
+        if (!is_array($cards))
+            return false;
+
         foreach ($cards as $card)
         {
             if ($last4 == $card->last4 &&
@@ -926,6 +944,9 @@ class Stripe_Payments_Helper_Data extends Mage_Payment_Helper_Data
     public function findCardByFingerprint($customer, $fingerprint)
     {
         $cards = $this->listCards($customer->id);
+        if (!is_array($cards))
+            return false;
+
         foreach ($cards as $card)
         {
             if ($card->fingerprint == $fingerprint)
@@ -936,31 +957,59 @@ class Stripe_Payments_Helper_Data extends Mage_Payment_Helper_Data
         return false;
     }
 
+    /**
+     * Seam for unit testing: wraps \Stripe\PaymentMethod::all().
+     * Overridden in test stubs to inject exceptions without hitting the SDK.
+     */
+    protected function fetchPaymentMethodsFromStripe($customerStripeId, $params)
+    {
+        return \Stripe\PaymentMethod::all(
+            array_merge(['customer' => $customerStripeId, 'type' => 'card', 'limit' => 100], $params)
+        );
+    }
+
     public function listCards($customerStripeId, $params = array())
     {
         try
         {
-            $sources = $this->getStripeCustomer($customerStripeId)->sources;
-            if (!empty($sources))
+            $cards = [];
+
+            $data = $this->fetchPaymentMethodsFromStripe($customerStripeId, $params);
+            foreach ($data->autoPagingIterator() as $pm)
             {
-                $cards = [];
-
-                // Cards created through the Payment Methods API
-                $data = \Stripe\PaymentMethod::all(['customer' => $customerStripeId, 'type' => 'card', 'limit' => 100]);
-                foreach ($data->autoPagingIterator() as $pm)
-                {
-                    $cards[] = $this->convertPaymentMethodToCard($pm);
-                }
-
-                return $cards;
+                $cards[] = $this->convertPaymentMethodToCard($pm);
             }
-            else
-                return null;
+
+            return $cards;
+        }
+        catch (\Stripe\Exception\ApiErrorException $e)
+        {
+            // Log at CRIT so a disabled system-log toggle does not swallow the entry [362fdfd0].
+            $this->logStripeError($e);
+            return null;
         }
         catch (\Exception $e)
         {
             return null;
         }
+    }
+
+    /**
+     * Seam for unit testing: wraps \Stripe\PaymentMethod::retrieve().
+     * Overridden in test stubs to inject exceptions without hitting the SDK.
+     */
+    protected function retrievePaymentMethodForSave($pmId)
+    {
+        return \Stripe\PaymentMethod::retrieve($pmId);
+    }
+
+    /**
+     * Seam for unit testing: wraps $pm->attach() call.
+     * Overridden in test stubs to avoid live SDK calls.
+     */
+    protected function attachPaymentMethodToCustomer($pm, $customerId): void
+    {
+        $pm->attach(['customer' => $customerId]);
     }
 
     public function addSavedCard($customer, $newcard)
@@ -974,19 +1023,38 @@ class Stripe_Payments_Helper_Data extends Mage_Payment_Helper_Data
         // If we are adding a payment method, called from My Saved Cards section
         if (strpos($newcard, 'pm_') === 0)
         {
-            $pm = \Stripe\PaymentMethod::retrieve($newcard);
+            try
+            {
+                $pm = $this->retrievePaymentMethodForSave($newcard);
 
-            if (!isset($pm->card->fingerprint))
-                return null;
+                if (!isset($pm->card->fingerprint))
+                    return null;
 
-            $card = $this->findCardByFingerprint($customer, $pm->card->fingerprint);
+                $card = $this->findCardByFingerprint($customer, $pm->card->fingerprint);
 
-            if ($card)
-                return $card;
+                if ($card)
+                    return $card;
 
-            $pm->attach([ 'customer' => $customer->id ]);
+                $this->attachPaymentMethodToCustomer($pm, $customer->id);
 
-            return $this->convertPaymentMethodToCard($pm);
+                return $this->convertPaymentMethodToCard($pm);
+            }
+            catch (\Stripe\Exception\CardException $e)
+            {
+                // Card-level errors (declined, insufficient funds, etc.) are user-safe:
+                // surface Stripe's message directly [1965e8a7].
+                $this->logStripeError($e);
+                Mage::throwException($e->getMessage());
+            }
+            catch (\Stripe\Exception\ApiErrorException $e)
+            {
+                // Authentication, rate-limit, connection and all other internal errors:
+                // never expose gateway details to the user [f34050be, 1965e8a7].
+                $this->logStripeError($e);
+                Mage::throwException(
+                    $this->__("We couldn't save your card. Please try again or contact support.")
+                );
+            }
         }
         // If we are adding a source
         else if (strpos($newcard, 'src_') === 0)

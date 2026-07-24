@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<config>
+    <modules>
+        <Uptactics_Stripe>
+            <version>1.0.0</version>
+        </Uptactics_Stripe>
+    </modules>
+    <global>
+        <blocks>
+            <uptactics_stripe>
+                <class>Uptactics_Stripe_Block</class>
+            </uptactics_stripe>
+        </blocks>
+        <models>
+            <stripe_payments>
+                <rewrite>
+                    <paymentIntent>Uptactics_Stripe_Model_PaymentIntent</paymentIntent>
+                </rewrite>
+            </stripe_payments>
+            <recaptcha>
+                <rewrite>
+                    <observer>Uptactics_Stripe_Model_InvisibleCaptcha_Observer</observer>
+                </rewrite>
+            </recaptcha>
+        </models>
+    </global>
+</config>

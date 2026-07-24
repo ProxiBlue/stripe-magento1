@@ -135,7 +135,10 @@ class Stripe_Payments_Helper_Multishipping extends Mage_Payment_Helper_Data
             if ($this->paymentIntent->isSuccessfulStatus($pi))
                 return $pi;
 
-            $pi->confirm();
+            $confirmParams = [];
+            if (!empty($pi->payment_method))
+                $confirmParams['payment_method'] = $pi->payment_method;
+            $pi->confirm($confirmParams);
 
             if (!$this->paymentIntent->isSuccessfulStatus($pi))
             {

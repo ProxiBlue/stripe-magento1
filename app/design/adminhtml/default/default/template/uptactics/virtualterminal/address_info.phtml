@@ -1,0 +1,34 @@
+<?php
+$_address = $this->getAddress();
+$_type = $this->getAddressBaseType();
+$_typeLabel = $_type === 'shipping' ? $this->__('Shipping Address') : $this->__('Billing Address');
+?>
+<div class="entry-edit vt-address-info">
+    <div class="entry-edit-head">
+        <h4 class="icon-head head-address"><?php echo $this->escapeHtml($_typeLabel); ?></h4>
+    </div>
+    <fieldset>
+        <?php if ($_address && $_address->getFirstname()): ?>
+            <div class="address-block">
+                <strong><?php echo $this->escapeHtml(trim($_address->getFirstname() . ' ' . $_address->getLastname())); ?></strong><br>
+                <?php if ($_address->getCompany()): ?>
+                    <?php echo $this->escapeHtml($_address->getCompany()); ?><br>
+                <?php endif; ?>
+                <?php foreach ((array) $_address->getStreet() as $_line): ?>
+                    <?php if ($_line !== ''): ?>
+                        <?php echo $this->escapeHtml($_line); ?><br>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+                <?php echo $this->escapeHtml(trim($_address->getCity() . ', ' . $_address->getRegion() . ' ' . $_address->getPostcode(), ', ')); ?><br>
+                <?php if ($_address->getCountryId()): ?>
+                    <?php echo $this->escapeHtml(Mage::getModel('directory/country')->loadByCode($_address->getCountryId())->getName()); ?><br>
+                <?php endif; ?>
+                <?php if ($_address->getTelephone()): ?>
+                    <?php echo $this->__('T: %s', $this->escapeHtml($_address->getTelephone())); ?>
+                <?php endif; ?>
+            </div>
+        <?php else: ?>
+            <div class="address-block"><em><?php echo $this->escapeHtml($this->__('No %s on file — stub address will be used.', strtolower($_typeLabel))); ?></em></div>
+        <?php endif; ?>
+    </fieldset>
+</div>
