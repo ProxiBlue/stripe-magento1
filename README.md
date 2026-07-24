@@ -101,7 +101,6 @@ Preserves the upstream `Stripe Magento Extensions License Agreement` in `LICENSE
 
 ## Images
 
-<img width="1253" height="792" alt="image" src="https://github.com/user-attachments/assets/64ca5542-073b-4f16-b2d8-df4f8c484ee4" />
 <img width="850" height="695" alt="image" src="https://github.com/user-attachments/assets/43cae388-dac1-433b-8afa-5ea291728f88" />
 <img width="875" height="630" alt="image" src="https://github.com/user-attachments/assets/690a12ab-4eaa-40eb-be20-290baa7039de" />
 
