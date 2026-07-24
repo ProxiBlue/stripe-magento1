@@ -11,7 +11,8 @@ Bundled release — patches base module for modern Stripe API compatibility and 
 - `SavedcardsController::deletecardAction` — `_validateFormKey` + POST-only guard.
 - Two-tier exception catch on Stripe SDK calls (`addSavedCard`, `listCards`, `deleteCards`, PaymentIntent attach). `CardException` surfaced; `ApiErrorException` sanitised; both CRIT-logged to `var/log/stripe_error.log` (`forceLog=true`).
 - Test seams in `Helper/Data` and `Method` for unit-testing without live SDK.
-- Bundled `Uptactics_Stripe` — on-session save via `setup_future_usage='on_session'`, admin off-session helper `setSavedCardAdminOffSession()`, Meetanshi InvisibleCaptcha bypass gated to `checkout_onepage_savePayment` action only.
+- Bundled `Uptactics_Stripe` — on-session save via `setup_future_usage='on_session'`, admin off-session helper `setSavedCardAdminOffSession()`. **No Meetanshi dependency.**
+- Bundled `Uptactics_StripeReCaptchaBypass` (OPT-IN, inactive by default) — Meetanshi InvisibleCaptcha bypass gated to `checkout_onepage_savePayment` action only. Enable only if project uses Meetanshi.
 - Bundled `Uptactics_VirtualTerminal` — admin card-not-present taker with saved-cards picker on email lookup, `MANUAL_PAYMENT` placeholder guard + CLI (`shell/uptactics-vt-placeholder.php --check|--create`).
 - Tests: 94 Stripe + 14 Uptactics/Stripe PHPUnit + Playwright draft.
 

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OpenMage\Tests\Unit\Uptactics\Stripe\InvisibleCaptcha;
+namespace OpenMage\Tests\Unit\Uptactics\StripeReCaptchaBypass;
 
 use OpenMage\Tests\Unit\Uptactics\AbstractUptacticsTestCase;
 use Mage;
@@ -77,7 +77,7 @@ class ObserverTest extends AbstractUptacticsTestCase
 
         $observer = $this->makeObserverEvent('checkout_onepage_savePayment');
 
-        $sut = $this->getMockBuilder('Uptactics_Stripe_Model_InvisibleCaptcha_Observer')
+        $sut = $this->getMockBuilder('Uptactics_StripeReCaptchaBypass_Model_Observer')
             ->setMethods(['callParentServerVerify'])
             ->getMock();
 
@@ -104,7 +104,7 @@ class ObserverTest extends AbstractUptacticsTestCase
 
         $observer = $this->makeObserverEvent('checkout_onepage_savePayment');
 
-        $sut = $this->getMockBuilder('Uptactics_Stripe_Model_InvisibleCaptcha_Observer')
+        $sut = $this->getMockBuilder('Uptactics_StripeReCaptchaBypass_Model_Observer')
             ->setMethods(['callParentServerVerify'])
             ->getMock();
 
@@ -132,7 +132,7 @@ class ObserverTest extends AbstractUptacticsTestCase
 
         $observer = $this->makeObserverEvent('customer_account_loginPost');
 
-        $sut = $this->getMockBuilder('Uptactics_Stripe_Model_InvisibleCaptcha_Observer')
+        $sut = $this->getMockBuilder('Uptactics_StripeReCaptchaBypass_Model_Observer')
             ->setMethods(['callParentServerVerify'])
             ->getMock();
 
@@ -158,7 +158,7 @@ class ObserverTest extends AbstractUptacticsTestCase
 
         $observer = $this->makeObserverEvent('customer_account_createpost');
 
-        $sut = $this->getMockBuilder('Uptactics_Stripe_Model_InvisibleCaptcha_Observer')
+        $sut = $this->getMockBuilder('Uptactics_StripeReCaptchaBypass_Model_Observer')
             ->setMethods(['callParentServerVerify'])
             ->getMock();
 
@@ -184,7 +184,7 @@ class ObserverTest extends AbstractUptacticsTestCase
 
         $observer = $this->makeObserverEvent('review_product_post');
 
-        $sut = $this->getMockBuilder('Uptactics_Stripe_Model_InvisibleCaptcha_Observer')
+        $sut = $this->getMockBuilder('Uptactics_StripeReCaptchaBypass_Model_Observer')
             ->setMethods(['callParentServerVerify'])
             ->getMock();
 
@@ -210,7 +210,7 @@ class ObserverTest extends AbstractUptacticsTestCase
 
         $observer = $this->makeObserverEvent('contacts_index_post');
 
-        $sut = $this->getMockBuilder('Uptactics_Stripe_Model_InvisibleCaptcha_Observer')
+        $sut = $this->getMockBuilder('Uptactics_StripeReCaptchaBypass_Model_Observer')
             ->setMethods(['callParentServerVerify'])
             ->getMock();
 
@@ -224,14 +224,17 @@ class ObserverTest extends AbstractUptacticsTestCase
     /**
      * @test
      */
-    public function it_wires_the_observer_rewrite_via_Uptactics_Stripe_etc_config_xml_Meetanshi_vendor_file_unchanged()
+    public function it_wires_the_observer_rewrite_via_Uptactics_StripeReCaptchaBypass_etc_config_xml_and_stays_inactive_by_default()
     {
-        $configXml = '/var/www/html/app/code/local/Uptactics/Stripe/etc/config.xml';
-        $this->assertFileExists($configXml, 'Uptactics_Stripe/etc/config.xml must exist');
+        $projectRoot = dirname(__DIR__, 4);
+        $configXml   = $projectRoot . '/app/code/local/Uptactics/StripeReCaptchaBypass/etc/config.xml';
+        $moduleXml   = $projectRoot . '/app/etc/modules/Uptactics_StripeReCaptchaBypass.xml';
 
-        $xml = simplexml_load_file($configXml);
+        $this->assertFileExists($configXml, 'Uptactics_StripeReCaptchaBypass/etc/config.xml must exist');
+        $this->assertFileExists($moduleXml, 'app/etc/modules/Uptactics_StripeReCaptchaBypass.xml must exist');
 
-        $rewriteNode = $xml->global->models->recaptcha->rewrite->observer ?? null;
+        $config = simplexml_load_file($configXml);
+        $rewriteNode = $config->global->models->recaptcha->rewrite->observer ?? null;
 
         $this->assertNotNull(
             $rewriteNode,
@@ -239,17 +242,16 @@ class ObserverTest extends AbstractUptacticsTestCase
         );
 
         $this->assertEquals(
-            'Uptactics_Stripe_Model_InvisibleCaptcha_Observer',
+            'Uptactics_StripeReCaptchaBypass_Model_Observer',
             (string) $rewriteNode,
-            '<observer> rewrite must point to Uptactics_Stripe_Model_InvisibleCaptcha_Observer'
+            '<observer> rewrite must point to Uptactics_StripeReCaptchaBypass_Model_Observer'
         );
 
-        $meetanshiFile = '/var/www/html/app/code/local/Meetanshi/InvisibleCaptcha/Model/Observer.php';
-        $gitDiff = shell_exec('git diff HEAD -- ' . escapeshellarg($meetanshiFile) . ' 2>/dev/null');
-
-        $this->assertEmpty(
-            trim((string) $gitDiff),
-            'Meetanshi/InvisibleCaptcha/Model/Observer.php must be byte-for-byte unchanged (no git diff)'
+        $module = simplexml_load_file($moduleXml);
+        $this->assertEquals(
+            'false',
+            (string) $module->modules->Uptactics_StripeReCaptchaBypass->active,
+            'Uptactics_StripeReCaptchaBypass must be inactive by default (opt-in only when Meetanshi_InvisibleCaptcha is installed)'
         );
     }
 }

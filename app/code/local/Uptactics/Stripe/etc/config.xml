@@ -17,11 +17,6 @@
                     <paymentIntent>Uptactics_Stripe_Model_PaymentIntent</paymentIntent>
                 </rewrite>
             </stripe_payments>
-            <recaptcha>
-                <rewrite>
-                    <observer>Uptactics_Stripe_Model_InvisibleCaptcha_Observer</observer>
-                </rewrite>
-            </recaptcha>
         </models>
     </global>
 </config>

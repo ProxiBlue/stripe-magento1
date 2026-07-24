@@ -6,7 +6,6 @@
             <codePool>local</codePool>
             <depends>
                 <Stripe_Payments/>
-                <Meetanshi_InvisibleCaptcha/>
             </depends>
         </Uptactics_Stripe>
     </modules>
