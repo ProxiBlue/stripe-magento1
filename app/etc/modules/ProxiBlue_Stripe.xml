@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<config>
+    <modules>
+        <ProxiBlue_Stripe>
+            <active>true</active>
+            <codePool>local</codePool>
+            <depends>
+                <Stripe_Payments/>
+            </depends>
+        </ProxiBlue_Stripe>
+    </modules>
+</config>

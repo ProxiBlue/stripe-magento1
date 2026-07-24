@@ -2,7 +2,7 @@
 
 Fork of [`stripe-archive/stripe-magento1-releases`](https://github.com/stripe-archive/stripe-magento1-releases) version **1.1.9** (the final Stripe-published M1 release; upstream is archived and receives no updates from Stripe).
 
-Bundles the base Stripe Payments module plus companion modules — **Uptactics_Stripe** (patches saved-card semantics), **Uptactics_VirtualTerminal** (admin card-not-present card taker), and **Uptactics_StripeReCaptchaBypass** (opt-in Meetanshi InvisibleCaptcha bypass on saved-card path, INACTIVE by default) — required to make the base module usable against modern Stripe API and to add operator saved-card flows.
+Bundles the base Stripe Payments module plus companion modules — **ProxiBlue_Stripe** (patches saved-card semantics), **ProxiBlue_VirtualTerminal** (admin card-not-present card taker), and **ProxiBlue_StripeReCaptchaBypass** (opt-in Meetanshi InvisibleCaptcha bypass on saved-card path, INACTIVE by default) — required to make the base module usable against modern Stripe API and to add operator saved-card flows.
 
 ## Support policy
 
@@ -28,7 +28,7 @@ Bundles the base Stripe Payments module plus companion modules — **Uptactics_S
 - **Test seams** in `Helper/Data` (`retrievePaymentMethodForSave`, `attachPaymentMethodToCustomer`, `fetchPaymentMethodsFromStripe`, `logStripeError`) + `Method` (`detachPaymentMethod`) to enable unit tests without hitting the live Stripe API or mocking the final `Mage` class.
 - **Payment method / status fixes for the new Stripe API** — force store context on fresh session, force `grand_total` when `collectTotals` returns 0, block native form submit at checkout (AJAX only), ConfirmationToken for Express Checkout Element wallets, admin order info displays wallet type.
 
-### `Uptactics_Stripe` (new module in `app/code/local/`)
+### `ProxiBlue_Stripe` (new module in `app/code/local/`)
 
 **No Meetanshi dependency** — declares only `Stripe_Payments` in `<depends>`. Works standalone on any OpenMage / M1 install.
 
@@ -36,19 +36,19 @@ Bundles the base Stripe Payments module plus companion modules — **Uptactics_S
   - Path A: when the PaymentMethod is a `pm_` id AND a logged-in customer has a Stripe cus_ id, always set `customer` on the PI (required for confirming a saved PM even when the customer did NOT tick "save this card"). Guest checkouts silently no-op.
   - Path B: when `_saveCardRequested` is true, additionally set `setup_future_usage='on_session'` — the modern Stripe canonical field for on-session save — and clear any pre-set `save_payment_method` to avoid dual-signal.
   - `setSavedCardAdminOffSession($pm, $cus)` helper for admin virtual-terminal charging: sets `payment_method`, `customer`, `off_session=true`, `confirm=true` on the create params.
-- **`Block/Adminhtml/Form/Saved.php`** — admin picker block for the storefront-baseline saved-cards picker path (kept for compatibility; the VT operator flow renders its own picker independently — see `Uptactics_VirtualTerminal` module).
+- **`Block/Adminhtml/Form/Saved.php`** — admin picker block for the storefront-baseline saved-cards picker path (kept for compatibility; the VT operator flow renders its own picker independently — see `ProxiBlue_VirtualTerminal` module).
 
-### `Uptactics_StripeReCaptchaBypass` (OPT-IN module — inactive by default)
+### `ProxiBlue_StripeReCaptchaBypass` (OPT-IN module — inactive by default)
 
-Ships with `<active>false</active>` in `app/etc/modules/Uptactics_StripeReCaptchaBypass.xml`. Enable ONLY if your project uses the [Meetanshi_InvisibleCaptcha](https://www.meetanshi.com/magento-invisible-recaptcha.html) vendor module AND you want saved-card checkout to bypass the reCAPTCHA verify (otherwise the Meetanshi observer rejects the POST because saved-card reuse sends no reCAPTCHA token — the card-fields iframe is unmounted so the reCAPTCHA JS never triggers).
+Ships with `<active>false</active>` in `app/etc/modules/ProxiBlue_StripeReCaptchaBypass.xml`. Enable ONLY if your project uses the [Meetanshi_InvisibleCaptcha](https://www.meetanshi.com/magento-invisible-recaptcha.html) vendor module AND you want saved-card checkout to bypass the reCAPTCHA verify (otherwise the Meetanshi observer rejects the POST because saved-card reuse sends no reCAPTCHA token — the card-fields iframe is unmounted so the reCAPTCHA JS never triggers).
 
 - **`Model/Observer.php`** — extends `Meetanshi_InvisibleCaptcha_Model_Observer` (Meetanshi's vendor file left byte-for-byte unchanged). Short-circuits `serverVerify()` when POST `payment[cc_saved]` is present AND not `new_card` AND `fullActionName === 'checkout_onepage_savePayment'`. Other action names (`customer/account/loginPost`, `createpost`, `review/product/post`, `contacts/index/post`) always fall through to the parent verify — no CAPTCHA bypass on non-payment forms.
 - **`etc/config.xml`** — declares the `<models><recaptcha><rewrite><observer>` rewrite.
-- **`depends`**: both `Uptactics_Stripe` and `Meetanshi_InvisibleCaptcha` — module won't load without both.
+- **`depends`**: both `ProxiBlue_Stripe` and `Meetanshi_InvisibleCaptcha` — module won't load without both.
 
-### `Uptactics_VirtualTerminal` (new module in `app/code/local/`)
+### `ProxiBlue_VirtualTerminal` (new module in `app/code/local/`)
 
-Admin-side card-not-present taker: staff types customer email, module looks up existing customer + their saved cards on Stripe, staff can either enter a new card (via Stripe Elements) or select a saved one (off-session charge, no browser tokenize round-trip). Requires the `MANUAL_PAYMENT` placeholder product (created idempotently by the setup script OR the CLI `shell/uptactics-vt-placeholder.php --create`).
+Admin-side card-not-present taker: staff types customer email, module looks up existing customer + their saved cards on Stripe, staff can either enter a new card (via Stripe Elements) or select a saved one (off-session charge, no browser tokenize round-trip). Requires the `MANUAL_PAYMENT` placeholder product (created idempotently by the setup script OR the CLI `shell/proxiblue-vt-placeholder.php --create`).
 
 Key pieces:
 - `Adminhtml/PaymentsController::lookupCustomerAction` — email → customer + `saved_cards[]` JSON.
@@ -59,7 +59,7 @@ Key pieces:
 
 ### Tests
 
-Bundled under `dev/tests/unit/Stripe/` (94 PHPUnit tests, 223 assertions) + `dev/tests/unit/Uptactics/Stripe/` (14 tests, 31 assertions). All green against PHPUnit 9.5. Ships as reference — wire your project's test harness to include them.
+Bundled under `dev/tests/unit/Stripe/` (94 PHPUnit tests, 223 assertions) + `dev/tests/unit/ProxiBlue/Stripe/` (14 tests, 31 assertions) + `dev/tests/unit/ProxiBlue/StripeReCaptchaBypass/` (7 tests). All green against PHPUnit 9.5. Ships as reference — wire your project's test harness to include them.
 
 Playwright spec at `dev/tests/playwright/stripe-saved-cards.spec.ts` — drafted, currently `manual_only` (requires `CUSTOMER_STORAGE_STATE` env for the customer login step).
 
@@ -81,7 +81,7 @@ Drop `app/**` + `shell/**` into your OpenMage / M1 project. Composer install pos
 After install:
 
 1. `bin/n98-magerun cache:flush`
-2. `php shell/uptactics-vt-placeholder.php --create` (creates the MANUAL_PAYMENT placeholder product needed by VT)
+2. `php shell/proxiblue-vt-placeholder.php --create` (creates the MANUAL_PAYMENT placeholder product needed by VT)
 3. Admin → System → Configuration → Sales → Payment Methods → Stripe Payments → set **Save Customer Cards = Yes** (config path `payment/stripe_payments/ccsave = 1`) — without this the "save this card" checkbox is suppressed on checkout and the whole save-flow never fires.
 
 ## Deferred items (NOT fixed in 1.2.0)

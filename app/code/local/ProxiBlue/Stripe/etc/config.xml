@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<config>
+    <modules>
+        <ProxiBlue_Stripe>
+            <version>1.0.0</version>
+        </ProxiBlue_Stripe>
+    </modules>
+    <global>
+        <blocks>
+            <proxiblue_stripe>
+                <class>ProxiBlue_Stripe_Block</class>
+            </proxiblue_stripe>
+        </blocks>
+        <models>
+            <stripe_payments>
+                <rewrite>
+                    <paymentIntent>ProxiBlue_Stripe_Model_PaymentIntent</paymentIntent>
+                </rewrite>
+            </stripe_payments>
+        </models>
+    </global>
+</config>

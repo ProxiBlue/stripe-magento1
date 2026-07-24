@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<config>
+    <modules>
+        <ProxiBlue_VirtualTerminal>
+            <active>true</active>
+            <codePool>local</codePool>
+            <depends>
+                <Magemaven_OrderComment/>
+            </depends>
+        </ProxiBlue_VirtualTerminal>
+    </modules>
+</config>

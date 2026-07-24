@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<layout version="0.1.0">
+    <adminhtml_payments_index>
+        <update handle="adminhtml_sales_order_create_index" />
+        <remove name="items" />
+        <remove name="shipping_method" />
+        <remove name="coupons" />
+        <remove name="gift_options" />
+        <remove name="giftmessage" />
+        <remove name="customer" />
+        <remove name="store" />
+        <remove name="search" />
+        <remove name="sidebar" />
+        <remove name="form_account" />
+        <remove name="newsletter" />
+        <remove name="billing_address" />
+        <remove name="shipping_address" />
+        <remove name="totals" />
+        <remove name="comment" />
+        <reference name="content">
+            <action method="setTemplate">
+                <template>proxiblue/virtualterminal/form.phtml</template>
+            </action>
+        </reference>
+        <!--
+            Inject admin saved-card picker into the Stripe payment form.
+            MUST use "sales_order_create_form" — NOT bare "form" — to avoid
+            collision with Centinel's block which also registers as name="form"
+            [e34b7e41/16b2f353].
+        -->
+        <reference name="sales_order_create_form">
+            <block type="proxiblue_stripe/adminhtml_form_saved"
+                   name="proxiblue_stripe_admin_saved_cards"
+                   template="proxiblue/stripe/adminhtml/form/saved.phtml" />
+        </reference>
+    </adminhtml_payments_index>
+</layout>

@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<!--
+    OPT-IN — inactive by default.
+
+    Enable ONLY if:
+      1. Your project installs the Meetanshi_InvisibleCaptcha vendor module AND
+      2. You want saved-card reuse at checkout to bypass the reCAPTCHA verify
+         (recommended when using ProxiBlue_Stripe's saved-card flow, otherwise
+         the Meetanshi observer rejects the POST because no reCAPTCHA token
+         is sent — the card-fields iframe is unmounted for saved-card path).
+
+    To enable: change <active>false</active> to <active>true</active>.
+    Bypass is action-scoped to 'checkout_onepage_savePayment' only.
+-->
+<config>
+    <modules>
+        <ProxiBlue_StripeReCaptchaBypass>
+            <active>false</active>
+            <codePool>local</codePool>
+            <depends>
+                <ProxiBlue_Stripe/>
+                <Meetanshi_InvisibleCaptcha/>
+            </depends>
+        </ProxiBlue_StripeReCaptchaBypass>
+    </modules>
+</config>

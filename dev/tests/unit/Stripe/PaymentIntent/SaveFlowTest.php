@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../../../../lib/Stripe/init.php';
 require_once __DIR__ . '/../../../../../app/code/community/Stripe/Payments/Model/PaymentIntent.php';
-require_once __DIR__ . '/../../../../../app/code/local/Uptactics/Stripe/Model/PaymentIntent.php';
+require_once __DIR__ . '/../../../../../app/code/local/ProxiBlue/Stripe/Model/PaymentIntent.php';
 
 use PHPUnit\Framework\TestCase;
 
 /**
  * Unit tests for the save-card PaymentIntent flow.
  *
- * Tests Uptactics_Stripe_Model_PaymentIntent — the extension that injects
+ * Tests ProxiBlue_Stripe_Model_PaymentIntent — the extension that injects
  * customer + setup_future_usage onto the PaymentIntent when a logged-in
  * customer checks "save card".
  *
@@ -54,9 +54,9 @@ class SaveFlowMockHelper
 {
     public int $ensureCallCount = 0;
     private ?string $customerStripeId;
-    private TestableUptacticsPI $pi;
+    private TestableProxiBluePI $pi;
 
-    public function __construct(?string $customerStripeId, TestableUptacticsPI $pi)
+    public function __construct(?string $customerStripeId, TestableProxiBluePI $pi)
     {
         $this->customerStripeId = $customerStripeId;
         $this->pi = $pi;
@@ -82,10 +82,10 @@ class SaveFlowMockHelper
 }
 
 /**
- * Testable subclass of the production Uptactics extension.
+ * Testable subclass of the production ProxiBlue extension.
  * Only overrides infrastructure methods that would hit Mage:: statics or Stripe API.
  */
-class TestableUptacticsPI extends Uptactics_Stripe_Model_PaymentIntent
+class TestableProxiBluePI extends ProxiBlue_Stripe_Model_PaymentIntent
 {
     public int $ensureStripeCustomerCallCount = 0;
     public array $callOrder = [];
@@ -138,17 +138,17 @@ class TestableUptacticsPI extends Uptactics_Stripe_Model_PaymentIntent
 
 class SaveFlowTest extends TestCase
 {
-    private function makeLoggedInModel(): TestableUptacticsPI
+    private function makeLoggedInModel(): TestableProxiBluePI
     {
-        $model = new TestableUptacticsPI('cus_TESTxxx');
+        $model = new TestableProxiBluePI('cus_TESTxxx');
         $model->paymentIntent = $model->makeMockPI();
 
         return $model;
     }
 
-    private function makeGuestModel(): TestableUptacticsPI
+    private function makeGuestModel(): TestableProxiBluePI
     {
-        $model = new TestableUptacticsPI(null);
+        $model = new TestableProxiBluePI(null);
         $model->paymentIntent = $model->makeMockPI();
 
         return $model;
